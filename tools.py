@@ -779,7 +779,11 @@ def physis_observe(args: Any = None, **kwargs: Any) -> dict[str, Any]:
         pool = _pool_from_args(merged)
     except EngineError as exc:
         return _engine_error(exc)
-    if not pool.supports("scan"):
+    # v2 path: an engine advertising `observe` but not `scan` is a public
+    # Physis Computer binary; its store is tree-local (<path>/.physis-next),
+    # not the legacy profile index. Legacy engines keep the scan path.
+    use_observe = pool.supports("observe") and not pool.supports("scan")
+    if not use_observe and not pool.supports("scan"):
         return _unsupported(pool, "scan")
 
     path = _path(merged)
@@ -793,6 +797,30 @@ def physis_observe(args: Any = None, **kwargs: Any) -> dict[str, Any]:
             "ok": False,
             "error": "refusing to scan the whole home directory; pass a project subdirectory",
         }
+
+    if use_observe:
+        result = _run(pool, ["observe", "--json", path], merged)
+        result["engine"] = "physis-observe"
+        payload = _json_payload(result)
+        if payload:
+            for key in (
+                "files",
+                "entities",
+                "relations",
+                "observations",
+                "rust_files",
+                "skipped_files",
+                "truncated",
+            ):
+                if key in payload:
+                    result[key] = payload[key]
+            if "entities" in payload:
+                result["nodes"] = payload["entities"]
+        result["world_store"] = str(Path(path) / ".physis-next")
+        result["scanned_path"] = path
+        result["repo_root"] = _repo_root(path)
+        result["store"] = _index_dir(merged)
+        return result
 
     result = _run(pool, ["scan", path], merged)
     text = result.get("stdout", "")

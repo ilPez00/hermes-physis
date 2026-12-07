@@ -83,6 +83,9 @@ def make_binary(tmp_path: Path, supported: set[str]) -> str:
         if "--no-expand" not in argv:
             print("Ontology expanded: Sample Learned Thing (HEAL×MAINTAIN) — learned entry saved")
         raise SystemExit(0)
+    if argv and argv[0] == "observe":
+        print('{{"files": 2, "entities": 7, "relations": 4, "observations": 14, "rust_files": 0, "skipped_files": 2, "truncated": false}}')
+        raise SystemExit(0)
     print("ran:" + " ".join(argv))
     raise SystemExit(0)
     """)
@@ -114,6 +117,19 @@ def test_observe_scans_and_parses(tmp_path):
     assert result["files"] == 3
     assert result["nodes"] == 42
     assert result["coherence_index"] == 0.875
+
+
+def test_observe_uses_public_binary_observe_verb(tmp_path):
+    binary = make_binary(tmp_path, {"observe", "context", "compile"})
+    result = HANDLERS["physis_observe"]({"engine_bin": binary, "path": str(tmp_path)})
+    assert result["ok"] is True
+    assert result["engine"] == "physis-observe"
+    assert result["argv"][1] == "observe"
+    assert result["files"] == 2
+    assert result["nodes"] == 7
+    assert result["relations"] == 4
+    assert result["world_store"].endswith(".physis-next")
+    assert "coherence_index" not in result
 
 
 def test_observe_rejects_home(tmp_path):
