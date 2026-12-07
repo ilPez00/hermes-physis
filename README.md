@@ -22,7 +22,8 @@ No API key. Python stdlib is required when running Python entry points.
 > `physis_context` code mode likewise compiles via the public
 > `compile` verb when advertised (auto-observing once). `physis_query`
 > likewise runs the public `query` verb when advertised (structural
-> intent; bare terms search by name). Remaining tools rewire slice
+> intent; bare terms search by name). `physis_why` likewise runs the
+> public `why` verb when advertised. Remaining tools rewire slice
 > by slice.
 
 Physis answers four questions a model normally guesses at, and then remembers

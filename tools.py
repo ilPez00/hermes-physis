@@ -1432,13 +1432,45 @@ def physis_query(args: Any = None, **kwargs: Any) -> dict[str, Any]:
     return result
 
 
+def _why_public(
+    pool: EnginePool, obj: str, merged: dict[str, Any]
+) -> dict[str, Any]:
+    """physis_why on the public binary's provenance `why` verb.
+
+    Semantics shift, stated plainly: legacy why was label-based evidence
+    retrieval (node-search); public why answers provenance for an object
+    id (e.g. `symbol:src/lib.rs::run`). Bare labels and unknown objects
+    return an UNKNOWN chain rather than an error — a gap in the record,
+    never invented history. The legacy budget argument has no `why`
+    equivalent and is accepted-and-ignored on this path.
+    """
+    path = _path(merged)
+    result = _run(pool, ["why", obj, "--path", path, "--json"], merged)
+    result["engine"] = "physis-why"
+    payload = _json_payload(result)
+    if payload:
+        chain = payload.get("chain") if isinstance(payload.get("chain"), list) else []
+        result["why_chain"] = chain
+        result["why_events"] = payload.get("events")
+        result["why_unknown"] = bool(chain) and all(
+            isinstance(e, dict) and e.get("status") == "UNKNOWN" for e in chain
+        )
+    result["note"] = (
+        "Provenance chain from the public binary: UNKNOWN entries are gaps "
+        "in the record, not proof of anything else."
+    )
+    return result
+
+
 def physis_why(args: Any = None, **kwargs: Any) -> dict[str, Any]:
     merged = _with_defaults(_merge(args, kwargs))
     try:
         pool = _pool_from_args(merged)
     except EngineError as exc:
         return _engine_error(exc)
-    if not pool.supports("node-search"):
+    _caps = pool.capabilities()
+    use_why = bool(_caps) and "why" in _caps
+    if not use_why and not pool.supports("node-search"):
         return _unsupported(pool, "node-search")
 
     obj = str(merged.get("object") or "").strip()
@@ -1449,6 +1481,8 @@ def physis_why(args: Any = None, **kwargs: Any) -> dict[str, Any]:
     except (TypeError, ValueError):
         budget = 600
     budget = min(4000, max(100, budget))
+    if use_why:
+        return _why_public(pool, obj, merged)
     result = _run(
         pool, ["node-search", obj, "--budget", str(budget), "--max", "8"], merged
     )

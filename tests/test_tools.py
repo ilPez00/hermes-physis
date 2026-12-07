@@ -83,6 +83,9 @@ def make_binary(tmp_path: Path, supported: set[str]) -> str:
         if "--no-expand" not in argv:
             print("Ontology expanded: Sample Learned Thing (HEAL×MAINTAIN) — learned entry saved")
         raise SystemExit(0)
+    if argv and argv[0] == "why":
+        print('{{"chain": [{{"actor": "unknown", "cause": "symbol:a.py::helper", "seq": 0, "status": "UNKNOWN"}}], "events": 6, "log_truncated": false, "object": "symbol:a.py::helper"}}')
+        raise SystemExit(0)
     if argv and argv[0] == "query":
         print('{{"question": "helper", "results": ["symbol:a.py::helper", "file:b.py"]}}')
         raise SystemExit(0)
@@ -434,6 +437,19 @@ def test_why_maps_object_to_node_search(tmp_path):
     assert result["argv"][1] == "node-search"
     assert "AuthService" in result["argv"]
     assert "Evidence retrieval" in result["note"]
+
+
+def test_why_uses_public_binary_why_verb(tmp_path):
+    binary = make_binary(tmp_path, {"observe", "why"})
+    result = HANDLERS["physis_why"](
+        {"engine_bin": binary, "path": str(tmp_path), "object": "symbol:a.py::helper"}
+    )
+    assert result["ok"] is True
+    assert result["engine"] == "physis-why"
+    assert result["argv"][1] == "why"
+    assert result["why_events"] == 6
+    assert result["why_unknown"] is True
+    assert result["why_chain"][0]["status"] == "UNKNOWN"
 
 
 def test_classify_parses_cells(tmp_path):
