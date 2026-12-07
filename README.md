@@ -17,11 +17,13 @@ No API key. Python stdlib is required when running Python entry points.
 > **v2 foundation landed:** external Physis Computer binaries resolve via
 > `PHYSIS_BIN` / settings (source-tracked), and `physis_engine_status`
 > carries a capability doctor. `physis_observe` is rewired: on an engine
-> advertising `observe` (not `scan`) it runs the public binary's
+> advertising `observe` it runs the public binary's
 > `observe --json` into the tree-local `.physis-next` store.
 > `physis_context` code mode likewise compiles via the public
-> `compile` verb when advertised (auto-observing once). Remaining
-> tools rewire slice by slice.
+> `compile` verb when advertised (auto-observing once). `physis_query`
+> likewise runs the public `query` verb when advertised (structural
+> intent; bare terms search by name). Remaining tools rewire slice
+> by slice.
 
 Physis answers four questions a model normally guesses at, and then remembers
 the answer as a verified procedure:

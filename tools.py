@@ -779,10 +779,13 @@ def physis_observe(args: Any = None, **kwargs: Any) -> dict[str, Any]:
         pool = _pool_from_args(merged)
     except EngineError as exc:
         return _engine_error(exc)
-    # v2 path: an engine advertising `observe` but not `scan` is a public
-    # Physis Computer binary; its store is tree-local (<path>/.physis-next),
-    # not the legacy profile index. Legacy engines keep the scan path.
-    use_observe = pool.supports("observe") and not pool.supports("scan")
+    # v2 path: an engine advertising `observe` is a public Physis
+    # Computer binary; its store is tree-local (<path>/.physis-next),
+    # not the legacy profile index. Legacy engines advertise `scan`
+    # only and keep the scan path. Positive evidence required: a silent
+    # engine (empty capabilities) keeps legacy tried-semantics.
+    _caps = pool.capabilities()
+    use_observe = bool(_caps) and "observe" in _caps
     if not use_observe and not pool.supports("scan"):
         return _unsupported(pool, "scan")
 
@@ -1164,7 +1167,8 @@ def physis_context(args: Any = None, **kwargs: Any) -> dict[str, Any]:
     if mode != "code":
         return {"ok": False, "error": "mode must be code or docs"}
 
-    if pool.supports("compile") and not pool.supports("node-search"):
+    _caps = pool.capabilities()
+    if _caps and "compile" in _caps:
         return _context_compile(pool, path, task, budget, merged)
 
     if not pool.supports("node-search"):
@@ -1372,13 +1376,45 @@ def _parse_observer_receipts(result: dict[str, Any]) -> None:
         result["observer_selected"] = sum(1 for g in gated if g["included"])
 
 
+def _query_public(
+    pool: EnginePool, question: str, limit: int, merged: dict[str, Any]
+) -> dict[str, Any]:
+    """physis_query on the public binary's structural `query` verb.
+
+    The question is parsed as structural intent (depends-on / used-by /
+    tests / search); bare terms search by name. Prose recall semantics of
+    the legacy fuzzy `search` differ — a phrasing the parser does not
+    recognize returns no hits rather than a fuzzy approximation.
+    """
+    path = _path(merged)
+    result = _run(
+        pool, ["query", question, "--limit", str(limit), "--path", path, "--json"], merged
+    )
+    result["engine"] = "physis-query"
+    payload = _json_payload(result)
+    hits: list[Any] = []
+    if payload and isinstance(payload.get("results"), list):
+        hits = payload["results"]
+    result["hits"] = hits
+    result["count"] = len(hits)
+    if not hits:
+        world = Path(path) / ".physis-next" / "observations.jsonl"
+        if not world.is_file():
+            result["hint"] = "index is empty: run physis_observe on the repository first"
+        else:
+            result["hint"] = "no matches; try different wording (bare terms search by name)"
+    return result
+
+
 def physis_query(args: Any = None, **kwargs: Any) -> dict[str, Any]:
     merged = _with_defaults(_merge(args, kwargs))
     try:
         pool = _pool_from_args(merged)
     except EngineError as exc:
         return _engine_error(exc)
-    if not pool.supports("search"):
+    _caps = pool.capabilities()
+    use_query = bool(_caps) and "query" in _caps
+    if not use_query and not pool.supports("search"):
         return _unsupported(pool, "search")
 
     question = str(merged.get("question") or "").strip()
@@ -1388,6 +1424,8 @@ def physis_query(args: Any = None, **kwargs: Any) -> dict[str, Any]:
         limit = max(1, min(50, int(merged.get("limit") or 10)))
     except (TypeError, ValueError):
         limit = 10
+    if use_query:
+        return _query_public(pool, question, limit, merged)
     result = _run(pool, ["search", question, "--max", str(limit)], merged)
     if result.get("ok") and "No recalled nodes" in (result.get("stdout") or ""):
         result["hint"] = "index is empty: run physis_observe on the repository first"

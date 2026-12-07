@@ -83,6 +83,9 @@ def make_binary(tmp_path: Path, supported: set[str]) -> str:
         if "--no-expand" not in argv:
             print("Ontology expanded: Sample Learned Thing (HEAL×MAINTAIN) — learned entry saved")
         raise SystemExit(0)
+    if argv and argv[0] == "query":
+        print('{{"question": "helper", "results": ["symbol:a.py::helper", "file:b.py"]}}')
+        raise SystemExit(0)
     if argv and argv[0] == "compile":
         print('{{"query": "q", "embedder_label": "random-projection", "embedder_semantic": false, "candidates": [{{"id": "symbol:a.py::helper", "kind": "symbol", "tokens": 15, "selected": true}}], "stats": {{"budget": 800, "selected_objects": 1, "selected_tokens": 15}}, "assembled": "[symbol] symbol:a.py::helper: fn helper"}}')
         raise SystemExit(0)
@@ -408,6 +411,18 @@ def test_query_search_args(tmp_path):
     )
     assert result["ok"] is True
     assert "ran:search token rotation --max 3" in result["stdout"]
+
+
+def test_query_uses_public_binary_query_verb(tmp_path):
+    binary = make_binary(tmp_path, {"observe", "query"})
+    result = HANDLERS["physis_query"](
+        {"engine_bin": binary, "path": str(tmp_path), "question": "helper", "limit": 5}
+    )
+    assert result["ok"] is True
+    assert result["engine"] == "physis-query"
+    assert result["argv"][1] == "query"
+    assert result["hits"] == ["symbol:a.py::helper", "file:b.py"]
+    assert result["count"] == 2
 
 
 def test_why_maps_object_to_node_search(tmp_path):
