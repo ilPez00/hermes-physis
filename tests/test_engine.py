@@ -1,15 +1,18 @@
 import json
+import os
 import stat
 import textwrap
 from pathlib import Path
 
 import pytest
 
-from engine import EngineError, PhysisEngine, discover_engines
+from engine import EngineError, PhysisEngine, discover_engines, engine_doctor
 
 
-def make_binary(tmp_path: Path, help_text: str, behavior: str = "") -> str:
-    path = tmp_path / "fake-engine"
+def make_binary(
+    tmp_path: Path, help_text: str, behavior: str = "", name: str = "fake-engine"
+) -> str:
+    path = tmp_path / name
     script = textwrap.dedent(f"""\
     #!/usr/bin/env python3
     import sys
@@ -97,3 +100,54 @@ def test_discover_dedupes(tmp_path):
     pool = discover_engines(binary=f"{binary},{binary}", timeout=5)
     assert len(pool.engines) == 1
     assert binary == pool.binary
+
+
+def test_env_bin_beats_path_candidates(tmp_path, monkeypatch):
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    make_binary(bindir, "  scan  Scan\n", name="physis")
+    env_fake = make_binary(tmp_path, "  scan  Scan\n", name="env-engine")
+    monkeypatch.setenv("PHYSIS_BIN", env_fake)
+    monkeypatch.setenv("PATH", f"{bindir}:{os.environ['PATH']}")
+    engine = PhysisEngine(binary="")
+    assert engine.binary == env_fake
+    assert engine.source == "env"
+
+
+def test_doctor_reports_source_version_and_core_readiness(tmp_path):
+    help_text = (
+        "Commands:\n  scan  Scan\n  search  Search\n  node-search  Budget\n"
+        "  classify  Classify\n  snapshot  Snapshot\n"
+    )
+    binary = make_binary(tmp_path, help_text, 'print("physis 1.10.0")')
+    pool = discover_engines(binary=binary, timeout=5)
+    doctor = engine_doctor(pool)
+    assert doctor["ok"] is True
+    assert doctor["core_ready"] is True
+    assert doctor["core_missing"] == []
+    entry = doctor["engines"][0]
+    assert entry["source"] == "configured"
+    assert "1.10.0" in entry["version"]
+
+
+def test_doctor_reports_missing_core_verbs(tmp_path):
+    binary = make_binary(tmp_path, "  scan  Scan\n")
+    pool = discover_engines(binary=binary, timeout=5)
+    doctor = engine_doctor(pool)
+    assert doctor["core_ready"] is False
+    assert "classify" in doctor["core_missing"]
+    assert doctor["ok"] is False
+
+
+def test_engine_status_includes_doctor(tmp_path):
+    import tools
+
+    help_text = (
+        "Commands:\n  scan  Scan\n  search  Search\n  node-search  Budget\n"
+        "  classify  Classify\n  snapshot  Snapshot\n"
+    )
+    binary = make_binary(tmp_path, help_text, 'print("physis 1.10.0")')
+    status = tools.physis_engine_status({"engine_bin": binary, "path": str(tmp_path)})
+    assert status["ok"] is True
+    assert status["doctor"]["core_ready"] is True
+    assert status["doctor"]["engines"][0]["source"] == "configured"

@@ -14,6 +14,10 @@ No API key. Python stdlib is required when running Python entry points.
 > built out in [physis-gate](https://github.com/ilPez00/physis-gate); this
 > page tracks the v2 cutover. The recorded demo there (“the agent said it
 > was done. Physis checked.”) shows the direction.
+> **v2 foundation landed:** external Physis Computer binaries resolve via
+> `PHYSIS_BIN` / settings (source-tracked), and `physis_engine_status`
+> carries a capability doctor; full tool rewiring onto the public binary
+> is the next slice.
 
 Physis answers four questions a model normally guesses at, and then remembers
 the answer as a verified procedure:

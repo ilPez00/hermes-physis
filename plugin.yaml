@@ -1,5 +1,5 @@
 name: physis
-version: 1.7.1
+version: 1.8.0
 description: >
   Evidence-backed execution memory: per-repo graph context, a verify hook, and
   verified tool recipes that replay with zero provider calls and refuse when
@@ -13,7 +13,10 @@ description: >
   only when the operator lists them in
   plugins.entries.physis.settings.ingest_sources; they are disabled by default
   (fs and git only), and physis_observed never returns a disabled bucket.
-author: Giovanni Pezzulli
+  External Physis Computer binaries resolve via PHYSIS_BIN or
+  settings.engine_bin (source-tracked, capability-doctored in
+  physis_engine_status).
+author: Giovanni Antonio Pezzin
 requires_hermes: ">=0.23.0"
 provides_tools:
   - physis_engine_status

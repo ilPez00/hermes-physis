@@ -20,9 +20,9 @@ from pathlib import Path
 from typing import Any
 
 try:  # imported as hermes_plugins.<slug>.tools
-    from .engine import EngineError, EnginePool, child_env, discover_engines
+    from .engine import EngineError, EnginePool, child_env, discover_engines, engine_doctor
 except ImportError:  # pragma: no cover - direct import from the plugin directory
-    from engine import EngineError, EnginePool, child_env, discover_engines
+    from engine import EngineError, EnginePool, child_env, discover_engines, engine_doctor
 
 TOOLSET = "physis"
 
@@ -767,6 +767,7 @@ def physis_engine_status(args: Any = None, **kwargs: Any) -> dict[str, Any]:
         return _engine_error(exc)
     info = pool.info()
     info["ok"] = True
+    info["doctor"] = engine_doctor(pool)
     info["store"] = _index_dir(merged)
     info["graph"] = _graph_summary(pool, merged)
     return info

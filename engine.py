@@ -78,28 +78,43 @@ def _is_executable(path: Path) -> bool:
 class PhysisEngine:
     """One engine binary plus its self-reported command surface."""
 
-    def __init__(self, binary: str, timeout: int = DEFAULT_TIMEOUT):
+    def __init__(
+        self,
+        binary: str,
+        timeout: int = DEFAULT_TIMEOUT,
+        source: str | None = None,
+    ):
         self.timeout = max(1, int(timeout or DEFAULT_TIMEOUT))
-        self.binary = self.resolve_binary(binary)
+        if source is None:
+            self.binary, self.source = self.resolve_binary_with_source(binary)
+        else:
+            self.binary, self.source = self.resolve_binary(binary), source
         self._capabilities: set[str] | None = None
 
     @staticmethod
     def resolve_binary(binary: str | None) -> str:
+        return PhysisEngine.resolve_binary_with_source(binary)[0]
+
+    @staticmethod
+    def resolve_binary_with_source(binary: str | None) -> tuple[str, str]:
+        """Resolve one binary; returns (path, source) where source is one of
+        configured | env | path. (Bundled binaries enter through
+        discover_engines, which knows they are bundled.)"""
         if binary:
             raw = os.path.expanduser(str(binary).strip())
             if _is_executable(Path(raw)):
-                return raw
+                return raw, "configured"
             found = shutil.which(raw)
             if found:
-                return found
+                return found, "configured"
             raise EngineError(f"configured engine binary not found or not executable: {binary}")
+        env_bin = os.environ.get("PHYSIS_BIN")
+        if env_bin and _is_executable(Path(env_bin)):
+            return env_bin, "env"
         for candidate in CANDIDATES:
             found = shutil.which(candidate)
             if found:
-                return found
-        env_bin = os.environ.get("PHYSIS_BIN")
-        if env_bin and _is_executable(Path(env_bin)):
-            return env_bin
+                return found, "path"
         raise EngineError(
             "no Physis engine found; the plugin ships bin/physis-core and bin/replant, "
             "or set PHYSIS_BIN / plugins.entries.physis.settings.engine_bin"
@@ -233,10 +248,34 @@ class PhysisEngine:
     def info(self) -> dict[str, Any]:
         return {
             "binary": self.binary,
+            "source": self.source,
             "version": self.version(),
             "timeout": self.timeout,
             "capabilities": sorted(self.capabilities()),
         }
+
+
+REQUIRED_CORE_COMMANDS = ("scan", "search", "node-search", "classify", "snapshot")
+
+
+def engine_doctor(pool: "EnginePool") -> dict[str, Any]:
+    """Operator-facing readiness report (v2 foundation).
+
+    Per engine: resolved binary, where it came from (configured / env /
+    path / bundled), version, advertised capabilities. Pool level: which
+    of the core verbs the tool layer routes to physis-core-class engines
+    are present somewhere in the pool. This reports; it never routes —
+    routing stays with the pool's capability checks.
+    """
+    caps = pool.capabilities()
+    missing = [c for c in REQUIRED_CORE_COMMANDS if c not in caps]
+    return {
+        "engines": [engine.info() for engine in pool.engines],
+        "core_required": list(REQUIRED_CORE_COMMANDS),
+        "core_missing": missing,
+        "core_ready": not missing,
+        "ok": not missing,
+    }
 
 
 class EnginePool:
@@ -320,31 +359,37 @@ def _bundled_binaries() -> list[str]:
 
 def discover_engines(binary: Any = None, timeout: int = DEFAULT_TIMEOUT) -> EnginePool:
     binaries: list[str] = []
+    sources: list[str] = []
     if isinstance(binary, str) and binary.strip():
         # A comma-separated list is accepted for operators who keep several
         # engines in different locations.
         binaries = [item.strip() for item in binary.split(",") if item.strip()]
+        sources = ["configured"] * len(binaries)
     elif isinstance(binary, (list, tuple)):
         binaries = [str(item).strip() for item in binary if str(item).strip()]
+        sources = ["configured"] * len(binaries)
     else:
         env_bins = os.environ.get("PHYSIS_BINS") or os.environ.get("PHYSIS_BIN")
         if env_bins:
             binaries = [item.strip() for item in env_bins.split(",") if item.strip()]
+            sources = ["env"] * len(binaries)
         else:
             # Bundled engines are the supported pair. Only look at PATH when
             # the bundle is missing, so a stray `physis`/`physis-next` binary
             # cannot silently change the tool surface.
             binaries = _bundled_binaries()
+            sources = ["bundled"] * len(binaries)
             if not binaries:
                 for candidate in CANDIDATES:
                     found = shutil.which(candidate)
                     if found:
                         binaries.append(found)
+                        sources.append("path")
 
     engines: list[PhysisEngine] = []
     seen: set[str] = set()
     errors: list[str] = []
-    for item in binaries:
+    for item, source in zip(binaries, sources):
         try:
             resolved = str(Path(PhysisEngine.resolve_binary(item)).resolve())
         except EngineError as exc:
@@ -353,7 +398,7 @@ def discover_engines(binary: Any = None, timeout: int = DEFAULT_TIMEOUT) -> Engi
         if resolved in seen:
             continue
         seen.add(resolved)
-        engines.append(PhysisEngine(resolved, timeout=timeout))
+        engines.append(PhysisEngine(resolved, timeout=timeout, source=source))
 
     if not engines:
         # An explicit operator path must fail with that path in the message,
