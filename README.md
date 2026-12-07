@@ -1,9 +1,19 @@
 # hermes-physis
 
-https://github.com/ilPez00/hermes-physis · [install](#install) · [benchmark](#measured)
+<p align="center"><img src="assets/banner.png" alt="hermes-physis" width="100%"></p>
+
+[![CI](https://github.com/ilPez00/hermes-physis/actions/workflows/ci.yml/badge.svg)](https://github.com/ilPez00/hermes-physis/actions/workflows/ci.yml)
+![License: MIT](https://img.shields.io/badge/license-MIT-blue)
+![Plugin](https://img.shields.io/badge/hermes--plugin-v1.7.1-purple)
 
 Evidence-backed execution memory for Hermes Agent, with both engines bundled.
 No API key. Python stdlib is required when running Python entry points.
+
+> **Status:** v1 plugin (bundled `physis-core` + replant engines). The
+> modernized backend — the public Physis Computer 1.10.0 binary — is being
+> built out in [physis-gate](https://github.com/ilPez00/physis-gate); this
+> page tracks the v2 cutover. The recorded demo there (“the agent said it
+> was done. Physis checked.”) shows the direction.
 
 Physis answers four questions a model normally guesses at, and then remembers
 the answer as a verified procedure:
