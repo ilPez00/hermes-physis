@@ -83,6 +83,9 @@ def make_binary(tmp_path: Path, supported: set[str]) -> str:
         if "--no-expand" not in argv:
             print("Ontology expanded: Sample Learned Thing (HEAL×MAINTAIN) — learned entry saved")
         raise SystemExit(0)
+    if argv and argv[0] == "compile":
+        print('{{"query": "q", "embedder_label": "random-projection", "embedder_semantic": false, "candidates": [{{"id": "symbol:a.py::helper", "kind": "symbol", "tokens": 15, "selected": true}}], "stats": {{"budget": 800, "selected_objects": 1, "selected_tokens": 15}}, "assembled": "[symbol] symbol:a.py::helper: fn helper"}}')
+        raise SystemExit(0)
     if argv and argv[0] == "observe":
         print('{{"files": 2, "entities": 7, "relations": 4, "observations": 14, "rust_files": 0, "skipped_files": 2, "truncated": false}}')
         raise SystemExit(0)
@@ -148,6 +151,22 @@ def test_context_compiles_packet(tmp_path):
     assert result["argv"][1] == "context"
     assert result["physis_tokens"] == 200
     assert result["physis_context"] == "packed"
+
+
+def test_context_code_mode_uses_compile_on_public_binary(tmp_path):
+    binary = make_binary(tmp_path, {"observe", "compile"})
+    result = HANDLERS["physis_context"](
+        {"engine_bin": binary, "path": str(tmp_path), "task": "what calls helper", "budget": 800}
+    )
+    assert result["ok"] is True
+    assert result["engine"] == "physis-compile"
+    assert result["argv"][1] == "compile"
+    assert result["results"] == 1
+    assert result["tokens"] == 15
+    assert result["packet"] == "[symbol] symbol:a.py::helper: fn helper"
+    assert result["candidates"] == ["symbol:a.py::helper"]
+    assert result["auto_indexed"] is True
+    assert result["mode"] == "code"
 
 
 def test_context_observer_claims_passthrough(tmp_path):

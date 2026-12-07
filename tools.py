@@ -1164,6 +1164,9 @@ def physis_context(args: Any = None, **kwargs: Any) -> dict[str, Any]:
     if mode != "code":
         return {"ok": False, "error": "mode must be code or docs"}
 
+    if pool.supports("compile") and not pool.supports("node-search"):
+        return _context_compile(pool, path, task, budget, merged)
+
     if not pool.supports("node-search"):
         return _unsupported(pool, "node-search")
 
@@ -1212,6 +1215,74 @@ def physis_context(args: Any = None, **kwargs: Any) -> dict[str, Any]:
             int(match.group(1)),
             int(match.group(2)),
             int(match.group(3)),
+        )
+    result["mode"] = "code"
+    result["task"] = task
+    result["budget"] = budget
+    return result
+
+
+def _context_compile(
+    pool: EnginePool, path: str, task: str, budget: int, merged: dict[str, Any]
+) -> dict[str, Any]:
+    """Code-mode context via the public binary's `compile` verb.
+
+    Auto-observes once when the tree-local world (.physis-next) is missing
+    (bounded like the legacy scan path). Observer claims have no compile
+    equivalent and are reported as ignored rather than silently dropped.
+    Result keys mirror the legacy node-search path (results/tokens/
+    budget_reported/mode/task/budget) plus candidates/packet from the
+    compile payload.
+    """
+    auto_indexed: bool | None = None
+    world = Path(path) / ".physis-next" / "observations.jsonl"
+    if not world.is_file():
+        file_count = _count_files(path, 1500)
+        if file_count > 1500:
+            return {
+                "ok": False,
+                "too_large_to_auto_index": True,
+                "hint": (
+                    f"no .physis-next world and the corpus is large ({file_count}+ files); "
+                    "run physis_observe on a subdirectory, or pass a narrower path"
+                ),
+                "mode": "code",
+                "task": task,
+                "budget": budget,
+            }
+        scanned = _run(pool, ["observe", "--json", path], merged)
+        auto_indexed = bool(scanned.get("ok"))
+        if not auto_indexed:
+            scanned["mode"] = "code"
+            scanned["task"] = task
+            scanned["budget"] = budget
+            return scanned
+    result = _run(
+        pool, ["compile", task, "--budget", str(budget), "--path", path, "--json"], merged
+    )
+    result["engine"] = "physis-compile"
+    if auto_indexed is not None:
+        result["auto_indexed"] = auto_indexed
+    payload = _json_payload(result)
+    if payload:
+        stats = payload.get("stats") or {}
+        selected = [
+            c
+            for c in (payload.get("candidates") or [])
+            if isinstance(c, dict) and c.get("selected")
+        ]
+        result["results"] = int(stats.get("selected_objects") or len(selected))
+        result["tokens"] = int(stats.get("selected_tokens") or 0)
+        result["budget_reported"] = int(stats.get("budget") or budget)
+        result["candidates"] = [c.get("id") for c in selected]
+        if isinstance(payload.get("assembled"), str):
+            result["packet"] = payload["assembled"]
+        for key in ("embedder_label", "embedder_semantic"):
+            if key in payload:
+                result[key] = payload[key]
+    if merged.get("observer_claims") is not None:
+        result["observer_claims_note"] = (
+            "observer_claims are not supported on the compile path; ignored"
         )
     result["mode"] = "code"
     result["task"] = task
