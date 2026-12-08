@@ -141,6 +141,37 @@ def test_observe_uses_public_binary_observe_verb(tmp_path):
     assert "coherence_index" not in result
 
 
+def test_snapshot_uses_observe_on_public_engine(tmp_path):
+    # Public engine has no `snapshot` verb (core-only, incl. the
+    # coherence index): counts come from observe --json, coherence
+    # is absent — never faked.
+    binary = make_binary(tmp_path, {"observe", "query", "why"})
+    result = HANDLERS["physis_snapshot"]({"engine_bin": binary, "path": str(tmp_path)})
+    assert result["ok"] is True
+    assert result["engine"] == "physis-observe"
+    assert result["snapshot_via"] == "observe"
+    assert result["nodes"] == 7
+    assert result["files"] == 2
+    assert result["observations"] == 14
+    assert "coherence_index" not in result
+    assert "coherence" in result["notes"]
+
+
+def test_classify_unsupported_names_core_only(tmp_path):
+    binary = make_binary(tmp_path, {"observe", "query"})
+    result = HANDLERS["physis_classify"]({"engine_bin": binary, "text": "hello"})
+    assert result["ok"] is False
+    assert "core-only" in result["successor"]
+    assert "classify" in result["error"]
+
+
+def test_grid_unsupported_names_core_only(tmp_path):
+    binary = make_binary(tmp_path, {"observe", "query"})
+    result = HANDLERS["physis_grid"]({"engine_bin": binary})
+    assert result["ok"] is False
+    assert "core-only" in result["successor"]
+
+
 def test_observe_rejects_home(tmp_path):
     binary = make_binary(tmp_path, CORE_COMMANDS)
     result = HANDLERS["physis_observe"]({"engine_bin": binary, "path": "~"})

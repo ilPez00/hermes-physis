@@ -443,13 +443,31 @@ def _run(
     )
 
 
+# Core-only verbs with no successor on the public engine: the hint tells
+# the caller the absence is by design, not a wiring gap.
+_NO_SUCCESSOR = {
+    "classify": (
+        "core-only surface (domain×mode grid classifier with learning); "
+        "the public engine has no classify verb — `language relations` "
+        "parses prose into typed triples, a different question"
+    ),
+    "grid": (
+        "core-only surface (adaptive domain×mode grid); "
+        "no successor on the public engine"
+    ),
+}
+
+
 def _unsupported(pool: EnginePool, command: str) -> dict[str, Any]:
-    return {
+    result: dict[str, Any] = {
         "ok": False,
         "error": f"no available engine advertises '{command}'",
         "supported": sorted(pool.capabilities()),
         "engines": [engine.binary for engine in pool.engines],
     }
+    if command in _NO_SUCCESSOR:
+        result["successor"] = _NO_SUCCESSOR[command]
+    return result
 
 
 def _engine_error(exc: EngineError) -> dict[str, Any]:
@@ -481,6 +499,17 @@ def _copy_keys(result: dict[str, Any], payload: dict[str, Any] | None) -> None:
 
 def _graph_summary(pool: EnginePool, args: dict[str, Any]) -> dict[str, Any]:
     """Cheap snapshot used by status; never fails the caller."""
+    _caps = pool.capabilities()
+    if bool(_caps) and "snapshot" not in _caps and "observe" in _caps:
+        # Public engine: counts only (coherence is a core-only metric).
+        try:
+            result = _run(pool, ["observe", "--json", _path(args)], args)
+        except Exception:
+            return {}
+        payload = _json_payload(result)
+        if payload and "entities" in payload:
+            return {"nodes": payload["entities"]}
+        return {}
     if not pool.supports("snapshot"):
         return {}
     result = _run(pool, ["snapshot"], args)
@@ -1012,6 +1041,27 @@ def physis_snapshot(args: Any = None, **kwargs: Any) -> dict[str, Any]:
         pool = _pool_from_args(merged)
     except EngineError as exc:
         return _engine_error(exc)
+    # Public-engine dual path: `snapshot` is core-only; observe --json
+    # carries the counts (nodes=entities). The coherence index is a
+    # core metric with no public successor — absent here, never faked.
+    _caps = pool.capabilities()
+    if bool(_caps) and "snapshot" not in _caps and "observe" in _caps:
+        path = _path(merged)
+        result = _run(pool, ["observe", "--json", path], merged)
+        result["engine"] = "physis-observe"
+        result["snapshot_via"] = "observe"
+        payload = _json_payload(result)
+        if payload:
+            for key in ("files", "entities", "relations", "observations"):
+                if key in payload:
+                    result[key] = payload[key]
+            if "entities" in payload:
+                result["nodes"] = payload["entities"]
+        result["notes"] = (
+            "coherence index is a physis-core metric; "
+            "this engine reports observe counts only"
+        )
+        return result
     if not pool.supports("snapshot"):
         return _unsupported(pool, "snapshot")
     result = _run(pool, ["snapshot"], merged)

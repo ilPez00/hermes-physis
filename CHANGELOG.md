@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.13.0 (2026-12-08)
+
+Legacy-verb parity audit vs the public engine (1.11.0 binary):
+`physis_snapshot` gains an observe dual-path (counts via
+`observe --json`; the core-only coherence index is absent, never
+faked) and the status graph summary follows. `classify`/`grid`
+have no public successor — their unsupported result now names
+the core-only surface and why. Verified on the real 1.11.0
+binary (snapshot nodes/files/observations exact on a fixture).
+
 ## 0.3.0 (2026-11-20)
 
 Version bump for the observer-fusion chain: gated observer fusion with
